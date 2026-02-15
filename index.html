@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>হাইওয়ে রেসার: ডেলাইট এডিশন</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap');
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #87CEEB; /* আকাশী নীল */
+            font-family: 'Hind Siliguri', sans-serif;
+            user-select: none;
+            cursor: default;
+        }
+
+        #game-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* === UI ডিজাইন === */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .hud-top {
+            display: flex;
+            justify-content: space-between;
+            padding: 20px 40px;
+        }
+
+        .hud-box {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(10px);
+            padding: 10px 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            border: 1px solid rgba(255,255,255,0.9);
+            color: #333;
+            text-align: center;
+        }
+
+        .hud-label {
+            font-size: 0.9rem;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-weight: 600;
+        }
+
+        .hud-value {
+            font-size: 2rem;
+            font-weight: 700;
+            color: #2c3e50;
+        }
+
+        /* ফ্লোটিং টেক্সট এনিমেশন */
+        .floating-text {
+            position: absolute;
+            left: 50%;
+            top: 30%;
+            transform: translate(-50%, -50%);
+            font-size: 4rem;
+            font-weight: 800;
+            color: #fff;
+            text-shadow: 2px 2px 0 #333, -1px -1px 0 #333, 1px -1px 0 #333, -1px 1px 0 #333, 1px 1px 0 #333;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        
+        .floating-text.animate {
+            animation: zoomFade 1.5s ease-out forwards;
+        }
+
+        @keyframes zoomFade {
+            0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0; }
+            20% { transform: translate(-50%, -50%) scale(1.2); opacity: 1; }
+            100% { transform: translate(-50%, -150%) scale(1); opacity: 0; }
+        }
+
+        /* মেনু স্ক্রিন */
+        #menu-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(135, 206, 235, 0.8);
+            backdrop-filter: blur(8px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            transition: opacity 0.3s;
+        }
+
+        h1 {
+            font-size: 3.5rem;
+            color: #fff;
+            text-shadow: 0 5px 15px rgba(0,0,0,0.2);
+            margin-bottom: 10px;
+        }
+
+        p {
+            font-size: 1.2rem;
+            color: #333;
+            background: rgba(255,255,255,0.5);
+            padding: 5px 20px;
+            border-radius: 20px;
+            margin-bottom: 30px;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #FF9966 0%, #FF5E62 100%);
+            border: none;
+            padding: 15px 50px;
+            font-size: 1.5rem;
+            color: white;
+            border-radius: 50px;
+            cursor: pointer;
+            font-family: 'Hind Siliguri', sans-serif;
+            font-weight: bold;
+            box-shadow: 0 10px 20px rgba(255, 94, 98, 0.4);
+            transition: transform 0.2s;
+            pointer-events: auto;
+        }
+
+        .btn:hover { transform: scale(1.05); }
+        
+        .hidden { opacity: 0; pointer-events: none !important; }
+
+    </style>
+</head>
+<body>
+
+    <div id="game-container"></div>
+
+    <div id="ui-layer">
+        <div class="hud-top">
+            <div class="hud-box">
+                <div class="hud-label">স্কোর</div>
+                <div class="hud-value" id="score">0</div>
+            </div>
+            <div id="msg-display" class="floating-text"></div>
+            <div class="hud-box">
+                <div class="hud-label">গতি</div>
+                <div class="hud-value"><span id="speed">0</span> km/h</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="menu-screen">
+        <h1>হাইওয়ে রেসার</h1>
+        <p>সাউন্ড অন করুন • মাউস বা টাচ দিয়ে গাড়ি চালান</p>
+        <button class="btn" id="start-btn">যাত্রা শুরু করুন</button>
+    </div>
+
+    <!-- Three.js Optimized CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        // ==========================================
+        // গেম কনফিগারেশন এবং ভেরিয়েবল
+        // ==========================================
+        let scene, camera, renderer;
+        let playerCar, road, terrain;
+        let obstacles = [], trees = [];
+        let gameActive = false;
+        let score = 0;
+        let speed = 0;
+        const maxSpeed = 1.5;
+        let mouseX = 0;
+        
+        // মেমোরি অপ্টিমাইজেশনের জন্য গ্লোবাল জিওমেট্রি/ম্যাটেরিয়াল
+        let treeGeo, treeMat, trunkGeo, trunkMat;
+        let carBodyGeo, carBodyMat, carWheelGeo, carWheelMat;
+        
+        // ==========================================
+        // অডিও সিস্টেম (Web Audio API - Optimized)
+        // ==========================================
+        const AudioSys = {
+            ctx: null,
+            engineOsc: null,
+            engineGain: null,
+            
+            init: function() {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                this.ctx = new AudioContext();
+                
+                // ইঞ্জিন সাউন্ড
+                this.engineOsc = this.ctx.createOscillator();
+                this.engineGain = this.ctx.createGain();
+                
+                // লো-ফ্রিকোয়েন্সি ট্রায়াঙ্গেল ওয়েভ (স্মুথ ইঞ্জিন সাউন্ড)
+                this.engineOsc.type = 'triangle'; 
+                this.engineOsc.frequency.value = 50; 
+                
+                this.engineOsc.connect(this.engineGain);
+                this.engineGain.connect(this.ctx.destination);
+                
+                this.engineGain.gain.value = 0;
+                this.engineOsc.start();
+            },
+            
+            update: function(speedRatio) {
+                if(!this.ctx) return;
+                // স্পিড বাড়লে পিচ এবং ভলিউম বাড়বে
+                const freq = 60 + (speedRatio * 150);
+                this.engineOsc.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.1);
+                this.engineGain.gain.setTargetAtTime(0.1 + (speedRatio * 0.1), this.ctx.currentTime, 0.1);
+            },
+            
+            crash: function() {
+                if(!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(100, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(10, this.ctx.currentTime + 0.5);
+                gain.gain.setValueAtTime(0.5, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.5);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.5);
+                this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1);
+            },
+
+            speak: function(text) {
+                if('speechSynthesis' in window) {
+                    const u = new SpeechSynthesisUtterance(text);
+                    u.lang = 'bn-BD';
+                    u.rate = 1.1;
+                    window.speechSynthesis.speak(u);
+                }
+            }
+        };
+
+        // ==========================================
+        // গেম ইনিশিয়ালাইজেশন
+        // ==========================================
+        function init() {
+            // ১. সিন এবং ফগ (লাইট ব্লু - দিনের বেলার আবহ)
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB);
+            scene.fog = new THREE.Fog(0x87CEEB, 20, 120); // ফগ হালকা করা হয়েছে যাতে দূর পর্যন্ত দেখা যায়
+
+            // ২. ক্যামেরা
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
+            camera.position.set(0, 3, 6);
+            camera.lookAt(0, 0, -20);
+
+            // ৩. রেন্ডারার (অপ্টিমাইজড)
+            renderer = new THREE.WebGLRenderer({ 
+                antialias: true, // স্মুথ এজ
+                powerPreference: "high-performance" // ল্যাগ কমানোর জন্য
+            });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // রেটিনা ডিসপ্লেতে স্লো হওয়া আটকাবে
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            document.getElementById('game-container').appendChild(renderer.domElement);
+
+            // ৪. আলো (প্রাকৃতিক সূর্যের আলো)
+            const hemiLight = new THREE.HemisphereLight(0xffffff, 0xffffff, 0.6); // আকাশ এবং মাটির আলো
+            scene.add(hemiLight);
+
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight.position.set(50, 100, 50);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 1024; // শ্যাডো ম্যাপ অপ্টিমাইজড
+            dirLight.shadow.mapSize.height = 1024;
+            dirLight.shadow.camera.near = 0.5;
+            dirLight.shadow.camera.far = 200;
+            // শ্যাডো এরিয়া বাড়ানো হলো
+            dirLight.shadow.camera.left = -50;
+            dirLight.shadow.camera.right = 50;
+            dirLight.shadow.camera.top = 50;
+            dirLight.shadow.camera.bottom = -50;
+            scene.add(dirLight);
+
+            // ৫. অ্যাসেট প্রিলোড (ল্যাগ কমানোর জন্য)
+            preloadAssets();
+
+            // ৬. পরিবেশ তৈরি
+            createEnvironment();
+            playerCar = createCar(true);
+            scene.add(playerCar);
+
+            // ৭. ইভেন্ট
+            document.addEventListener('mousemove', (e) => {
+                mouseX = (e.clientX / window.innerWidth) * 2 - 1;
+            });
+            window.addEventListener('resize', onResize);
+
+            animate();
+        }
+
+        function preloadAssets() {
+            // গাছ এবং গাড়ির জিওমেট্রি একবারই তৈরি করা হবে
+            // গাছ
+            treeGeo = new THREE.ConeGeometry(1.5, 4, 8);
+            treeMat = new THREE.MeshLambertMaterial({ color: 0x228B22 }); // হালকা সবুজ
+            trunkGeo = new THREE.CylinderGeometry(0.3, 0.4, 1.5, 6);
+            trunkMat = new THREE.MeshLambertMaterial({ color: 0x8B4513 });
+
+            // গাড়ি
+            carBodyGeo = new THREE.BoxGeometry(1.6, 0.5, 3);
+            carBodyMat = new THREE.MeshPhongMaterial({ color: 0xe74c3c, shininess: 100 });
+            carWheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.3, 16);
+            carWheelMat = new THREE.MeshLambertMaterial({ color: 0x333333 });
+        }
+
+        function createEnvironment() {
+            // রাস্তা
+            const roadGeo = new THREE.PlaneGeometry(16, 500);
+            const roadMat = new THREE.MeshPhongMaterial({ color: 0x555555 });
+            road = new THREE.Mesh(roadGeo, roadMat);
+            road.rotation.x = -Math.PI / 2;
+            road.position.z = -100;
+            road.receiveShadow = true;
+            scene.add(road);
+
+            // দুই পাশের ঘাস (Terrain)
+            const terrainGeo = new THREE.PlaneGeometry(200, 500);
+            const terrainMat = new THREE.MeshLambertMaterial({ color: 0x7CFC00 }); // উজ্জ্বল সবুজ
+            terrain = new THREE.Mesh(terrainGeo, terrainMat);
+            terrain.rotation.x = -Math.PI / 2;
+            terrain.position.z = -100;
+            terrain.position.y = -0.1;
+            terrain.receiveShadow = true;
+            scene.add(terrain);
+
+            // রাস্তার দাগ (স্ট্রাইপ)
+            const lineGeo = new THREE.PlaneGeometry(0.5, 500);
+            const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const line = new THREE.Mesh(lineGeo, lineMat);
+            line.rotation.x = -Math.PI / 2;
+            line.position.z = -100;
+            line.position.y = 0.01;
+            scene.add(line);
+        }
+
+        function createCar(isPlayer) {
+            const car = new THREE.Group();
+
+            // বডি
+            const color = isPlayer ? 0xe74c3c : Math.random() * 0xffffff;
+            const mat = new THREE.MeshPhongMaterial({ color: color });
+            const body = new THREE.Mesh(carBodyGeo, mat);
+            body.position.y = 0.6;
+            body.castShadow = true;
+            car.add(body);
+
+            // ছাদ/কেবিন
+            const topGeo = new THREE.BoxGeometry(1.2, 0.4, 1.5);
+            const topMat = new THREE.MeshPhongMaterial({ color: 0x2c3e50 });
+            const top = new THREE.Mesh(topGeo, topMat);
+            top.position.set(0, 1.05, -0.2);
+            top.castShadow = true;
+            car.add(top);
+
+            // চাকা
+            const wheelPositions = [
+                [-0.9, 0.9], [0.9, 0.9], [-0.9, -0.9], [0.9, -0.9]
+            ];
+            wheelPositions.forEach(pos => {
+                const wheel = new THREE.Mesh(carWheelGeo, carWheelMat);
+                wheel.rotation.z = Math.PI / 2;
+                wheel.position.set(pos[0], 0.35, pos[1]);
+                car.add(wheel);
+            });
+
+            return car;
+        }
+
+        function createTree() {
+            const group = new THREE.Group();
+            const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+            trunk.position.y = 0.75;
+            trunk.castShadow = true;
+            group.add(trunk);
+
+            const leaves = new THREE.Mesh(treeGeo, treeMat);
+            leaves.position.y = 2.5;
+            leaves.castShadow = true;
+            group.add(leaves);
+
+            return group;
+        }
+
+        function spawnObstacle() {
+            const car = createCar(false);
+            const lanes = [-4, 0, 4];
+            car.position.set(lanes[Math.floor(Math.random()*3)], 0, -150); // অনেক দূর থেকে আসবে
+            scene.add(car);
+            obstacles.push(car);
+        }
+
+        function spawnTree() {
+            const tree = createTree();
+            const side = Math.random() > 0.5 ? 1 : -1;
+            // রাস্তা থেকে একটু দূরে গাছগুলো থাকবে
+            const xPos = side * (10 + Math.random() * 30); 
+            tree.position.set(xPos, 0, -150);
+            scene.add(tree);
+            trees.push(tree);
+        }
+
+        function showMessage(text) {
+            const el = document.getElementById('msg-display');
+            el.innerText = text;
+            el.classList.remove('animate');
+            void el.offsetWidth; // রিফ্লো ট্রিগার
+            el.classList.add('animate');
+            AudioSys.speak(text);
+        }
+
+        // ==========================================
+        // গেম লুপ (Game Loop)
+        // ==========================================
+        function startGame() {
+            AudioSys.init();
+            gameActive = true;
+            speed = 0.5;
+            score = 0;
+            document.getElementById('menu-screen').classList.add('hidden');
+            
+            // ক্লিনআপ
+            obstacles.forEach(o => scene.remove(o));
+            obstacles = [];
+            trees.forEach(t => scene.remove(t));
+            trees = [];
+
+            // শুরুতে কিছু গাছ তৈরি করা
+            for(let i=0; i<20; i++) {
+                const t = createTree();
+                t.position.set((Math.random()>0.5?1:-1)*(10+Math.random()*30), 0, -Math.random()*150);
+                scene.add(t);
+                trees.push(t);
+            }
+        }
+
+        function gameOver() {
+            gameActive = false;
+            AudioSys.crash();
+            AudioSys.speak("গেম ওভার। আপনার স্কোর " + Math.floor(score));
+            
+            document.querySelector('#menu-screen h1').innerText = "দুর্ঘটনা!";
+            document.querySelector('#menu-screen p').innerText = "স্কোর: " + Math.floor(score);
+            document.getElementById('start-btn').innerText = "আবার চেষ্টা করুন";
+            document.getElementById('menu-screen').classList.remove('hidden');
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if(!gameActive) {
+                // মেনুতে থাকা অবস্থায় হালকা ক্যামেরা এনিমেশন
+                camera.position.x = Math.sin(Date.now() * 0.0005) * 2;
+                camera.lookAt(0, 0, -20);
+                renderer.render(scene, camera);
+                return;
+            }
+
+            // ১. গতি বাড়া
+            if(speed < maxSpeed) speed += 0.0005;
+            score += speed;
+            
+            // UI আপডেট
+            document.getElementById('score').innerText = Math.floor(score);
+            document.getElementById('speed').innerText = Math.floor(speed * 180);
+            AudioSys.update(speed / maxSpeed);
+
+            // ২. প্লেয়ার মুভমেন্ট (Lerping for smoothness)
+            const targetX = mouseX * 6; // রাস্তার লিমিট
+            playerCar.position.x += (targetX - playerCar.position.x) * 0.1;
+            
+            // টিল্ট ইফেক্ট (গাড়ি ঘুরলে একটু বাঁকবে)
+            playerCar.rotation.z = (playerCar.position.x - targetX) * 0.1; 
+            playerCar.rotation.y = (playerCar.position.x - targetX) * 0.05;
+
+            // ৩. এনভায়রনমেন্ট মুভমেন্ট (ল্যাগ কমানোর টেকনিক)
+            // আমরা ক্যামেরাকে না সরিয়ে অবজেক্টগুলোকে প্লেয়ারের দিকে আনবো।
+            
+            // অবস্ট্যাকল
+            if(Math.random() < 0.015) spawnObstacle();
+            
+            for(let i=obstacles.length-1; i>=0; i--) {
+                let obs = obstacles[i];
+                obs.position.z += speed + 0.2; // আপেক্ষিক গতি
+
+                // কলিশন
+                const pBox = new THREE.Box3().setFromObject(playerCar);
+                const oBox = new THREE.Box3().setFromObject(obs);
+                pBox.expandByScalar(-0.2); // মার্জিন
+
+                if(pBox.intersectsBox(oBox)) {
+                    gameOver();
+                }
+
+                if(obs.position.z > 10) {
+                    scene.remove(obs);
+                    obstacles.splice(i, 1);
+                }
+            }
+
+            // গাছপালা (Scenery)
+            if(Math.random() < 0.1) spawnTree();
+
+            for(let i=trees.length-1; i>=0; i--) {
+                let t = trees[i];
+                t.position.z += speed;
+                if(t.position.z > 10) {
+                    scene.remove(t);
+                    trees.splice(i, 1);
+                }
+            }
+
+            // ৪. বিশেষ মোমেন্ট মেসেজ
+            if(score % 500 < 5 && score > 100) {
+                const texts = ["অসাধারণ!", "সাবধান!", "ওয়াও!", "কি গতি!"];
+                // মেসেজ যাতে বারবার ট্রিগার না হয়
+                if(!document.getElementById('msg-display').classList.contains('animate')) {
+                    showMessage(texts[Math.floor(Math.random() * texts.length)]);
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function onResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        document.getElementById('start-btn').addEventListener('click', startGame);
+        init();
+
+    </script>
+</body>
+</html>
